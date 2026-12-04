@@ -126,7 +126,12 @@ async def upload_dish_image(
     if len(content) == 0:
         raise HTTPException(status_code=400, detail="Archivo vacío.")
     # Subir a Cloudinary (funciona en contenedores de sólo lectura)
-    image_url = upload_image(content, folder="afenix/dishes")
+    try:
+        image_url = upload_image(content, folder="afenix/dishes")
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=f"Error de configuración de almacenamiento: {str(e)}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error subiendo imagen a Cloudinary: {str(e)}")
     # Borrar imagen anterior si existe en Cloudinary
     old_path = getattr(dish, 'image_path', None)
     if old_path:

@@ -138,7 +138,13 @@ async def upload_logo(
     cfg.logo_content_type = None
 
     # Subir a Cloudinary y guardar la URL
-    logo_url = upload_image(content, folder="afenix/receipts")
+    try:
+        logo_url = upload_image(content, folder="afenix/receipts")
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=f"Error de configuración de almacenamiento: {str(e)}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error subiendo imagen a Cloudinary: {str(e)}")
+
     cfg.logo_path = logo_url
 
     # Borrar logo anterior de Cloudinary si existe
