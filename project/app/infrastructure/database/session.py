@@ -14,8 +14,9 @@ from sqlalchemy.exc import OperationalError
 from app.infrastructure.config import settings
 
 connect_args = {"connect_timeout": 10}
-if settings.db_ssl_ca:
-    connect_args["ssl"] = ssl.create_default_context(cafile=settings.db_ssl_ca)
+db_ssl_ca = getattr(settings, "db_ssl_ca", None)
+if db_ssl_ca:
+    connect_args["ssl"] = ssl.create_default_context(cafile=db_ssl_ca)
 
 # Create async engine
 engine = create_async_engine(
