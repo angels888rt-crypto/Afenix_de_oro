@@ -1,4 +1,5 @@
 """Database session management."""
+import ssl
 from typing import AsyncGenerator
 
 from app.domain.entities import User
@@ -12,6 +13,10 @@ from sqlalchemy.exc import OperationalError
 
 from app.infrastructure.config import settings
 
+connect_args = {"connect_timeout": 10}
+if settings.db_ssl_ca:
+    connect_args["ssl"] = ssl.create_default_context(cafile=settings.db_ssl_ca)
+
 # Create async engine
 engine = create_async_engine(
     settings.database_url_async,
@@ -19,6 +24,7 @@ engine = create_async_engine(
     pool_size=settings.db_pool_size,
     max_overflow=settings.db_max_overflow,
     pool_pre_ping=True,
+    connect_args=connect_args,
 )
 
 # Session factory
@@ -161,12 +167,50 @@ async def ensure_subcategory_schema() -> None:
         pass
 
 
-async def ensure_users_table():
-    """Crea la tabla de usuarios si no existe en la base de datos."""
+async def ensure_users_table() -> None:
+    """Crea la tabla de usuarios si no existe y asegura un usuario admin por defecto."""
     try:
-        UserModel.__table__.create(bind=engine, checkfirst=True)
+        from app.infrastructure.database.models import Base
+        from app.infrastructure.security.jwt_handler import hash_password
+
+        async with engine.begin() as connection:
+            def create_and_seed(sync_connection) -> None:
+                from sqlalchemy import inspect, text
+
+                inspector = inspect(sync_connection)
+
+                # Crear la tabla users si no existe
+                if "users" not in inspector.get_table_names():
+                    Base.metadata.create_all(
+                        sync_connection, tables=[UserModel.__table__]
+                    )
+                    print("✓ Tabla users creada")
+
+                # Si la tabla está vacía, sembrar usuario admin por defecto
+                result = sync_connection.execute(text("SELECT COUNT(*) FROM users"))
+                count = result.scalar()
+                if count == 0:
+                    hashed = hash_password("admin123")
+                    sync_connection.execute(
+                        text(
+                            "INSERT INTO users "
+                            "(username, email, password_hash, full_name, role, is_active, created_at, updated_at) "
+                            "VALUES (:username, :email, :password_hash, :full_name, :role, :is_active, NOW(), NOW())"
+                        ),
+                        {
+                            "username": "admin",
+                            "email": "admin@restaurant.com",
+                            "password_hash": hashed,
+                            "full_name": "Administrator",
+                            "role": "ADMIN",
+                            "is_active": True,
+                        },
+                    )
+                    print("✓ Usuario admin creado (username: admin, password: admin123)")
+
+            await connection.run_sync(create_and_seed)
     except Exception as e:
-        print(f"Error creando tabla users: {e}")
+        print(f"Error asegurando tabla de usuarios: {e}")
 
 async def ensure_dishes_availability_column() -> None:
     """Ensure dishes uses Disponible/Agotado (is_available) and remove stock_quantity if it exists."""
