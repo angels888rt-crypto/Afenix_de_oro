@@ -213,6 +213,24 @@ async def ensure_users_table() -> None:
     except Exception as e:
         print(f"Error asegurando tabla de usuarios: {e}")
 
+
+async def ensure_all_tables() -> None:
+    """Crea todas las tablas del modelo que falten en la base de datos."""
+    try:
+        from app.infrastructure.database.models import Base
+
+        async with engine.begin() as connection:
+            def create_all(sync_connection):
+                # create_all usa checkfirst=True por defecto, así que no falla
+                # si la tabla ya existe; solo crea las que faltan.
+                Base.metadata.create_all(sync_connection)
+
+            await connection.run_sync(create_all)
+            print("✓ Todas las tablas del modelo verificadas/creadas")
+    except Exception as e:
+        print(f"Error asegurando todas las tablas: {e}")
+
+
 async def ensure_dishes_availability_column() -> None:
     """Ensure dishes uses Disponible/Agotado (is_available) and remove stock_quantity if it exists."""
     try:
