@@ -11,6 +11,7 @@ from app.infrastructure.database.models import ReceiptConfigModel
 from app.application.dto import ReceiptConfigResponse, ReceiptConfigUpdateRequest
 from app.shared.responses import ResponseSchema
 from app.presentation.api.dependencies.auth_dependencies import get_current_user, require_role
+from app.infrastructure.storage.cloudinary_storage import upload_image, delete_image, extract_public_id
 
 from datetime import datetime
 
@@ -18,10 +19,10 @@ router = APIRouter(prefix="/api/v1/receipt-config", tags=["ReceiptConfig"])
 
 DEFAULT_NAME = "RESTAURANTE"
 DEFAULT_FOOTER = "¡Gracias por su visita!"
-# El logo se guarda en base de datos (no en disco) para funcionar en contenedores
-# de sólo lectura (hostless) y sobrevivir a redeploys.
+# El logo se sube a Cloudinary y se guarda la URL (funciona en contenedores de sólo lectura
+# y evita límites de tamaño de MySQL para datos binarios).
 ALLOWED_CONTENT_TYPES = {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"}
-MAX_SIZE = 2 * 1024 * 1024  # 2MB
+MAX_SIZE = 5 * 1024 * 1024  # 5MB
 
 LOGO_URL = "/api/v1/receipt-config/logo"
 
@@ -122,10 +123,32 @@ async def upload_logo(
         raise HTTPException(status_code=400, detail="Archivo vacío.")
 
     cfg = await _get_or_create(session)
-    cfg.logo_data = content
-    cfg.logo_content_type = file.content_type
-    # Mantener logo_path limpio (ya no apunta a archivo en disco)
-    cfg.logo_path = None
+    # Guardar logo anterior para eliminarlo de Cloudinary después
+    old_logo_path = cfg.logo_path
+
+    # Leer archivo una sola vez
+    content = await file.read()
+    if len(content) > MAX_SIZE:
+        raise HTTPException(status_code=400, detail="Imagen demasiado grande. Máximo 5MB.")
+    if len(content) == 0:
+        raise HTTPException(status_code=400, detail="Archivo vacío.")
+
+    # Limpiar datos binarios legacy (ya no se usan)
+    cfg.logo_data = None
+    cfg.logo_content_type = None
+
+    # Subir a Cloudinary y guardar la URL
+    logo_url = upload_image(content, folder="afenix/receipts")
+    cfg.logo_path = logo_url
+
+    # Borrar logo anterior de Cloudinary si existe
+    old_public_id = extract_public_id(old_logo_path or "")
+    if old_public_id:
+        try:
+            delete_image(old_public_id)
+        except Exception:
+            pass
+
     await session.commit()
     await session.refresh(cfg)
     return ResponseSchema(success=True, message="Logo actualizado", data=_to_response(cfg))
@@ -138,9 +161,17 @@ async def delete_logo(
     """Elimina logo. Solo ADMIN."""
     await require_role("ADMIN")(current_user)
     cfg = await _get_or_create(session)
+    old_logo_path = cfg.logo_path
     cfg.logo_data = None
     cfg.logo_content_type = None
     cfg.logo_path = None
     await session.commit()
     await session.refresh(cfg)
+    # Borrar de Cloudinary
+    old_public_id = extract_public_id(old_logo_path or "")
+    if old_public_id:
+        try:
+            delete_image(old_public_id)
+        except Exception:
+            pass
     return ResponseSchema(success=True, message="Logo eliminado", data=_to_response(cfg))

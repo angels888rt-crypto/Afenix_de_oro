@@ -51,7 +51,7 @@ class UserModel(BaseModel):
         Index("idx_username", "username"),
         Index("idx_email", "email"),
         Index("idx_role", "role"),
-        CheckConstraint("role IN ('ADMIN', 'CAMARERO', 'CAJERO')", name="ck_user_role"),
+        CheckConstraint("role IN ('ADMIN', 'CAMARERO', 'CAJERO', 'MONITOR')", name="ck_user_role"),
     )
 
 

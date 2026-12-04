@@ -214,6 +214,33 @@ async def ensure_users_table() -> None:
         print(f"Error asegurando tabla de usuarios: {e}")
 
 
+async def ensure_user_role_constraint() -> None:
+    """Agrega MONITOR al check constraint ck_user_role de la tabla users si falta."""
+    try:
+        async with engine.begin() as connection:
+            def fix_constraint(sync_connection):
+                from sqlalchemy import text as sa_text
+                # Intentar dropar y recrear la constraint con MONITOR incluido
+                try:
+                    sync_connection.execute(sa_text("ALTER TABLE users DROP CHECK ck_user_role"))
+                except Exception:
+                    try:
+                        sync_connection.execute(sa_text("ALTER TABLE users DROP CONSTRAINT ck_user_role"))
+                    except Exception:
+                        pass
+                try:
+                    sync_connection.execute(
+                        sa_text("ALTER TABLE users ADD CONSTRAINT ck_user_role CHECK (role IN ('ADMIN', 'CAMARERO', 'CAJERO', 'MONITOR'))")
+                    )
+                except Exception:
+                    pass
+
+            await connection.run_sync(fix_constraint)
+    except Exception:
+        # No bloquear el arranque si falla
+        pass
+
+
 async def ensure_all_tables() -> None:
     """Crea todas las tablas del modelo que falten en la base de datos."""
     try:

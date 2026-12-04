@@ -1,7 +1,5 @@
 """Dish API routers."""
-import os
 import uuid
-from pathlib import Path
 from fastapi import APIRouter, Depends, status, Query, File, UploadFile, HTTPException
 
 from app.infrastructure.database.repositories import DishRepository, DishSubcategoryRepository
@@ -17,20 +15,19 @@ from app.presentation.api.dependencies.auth_dependencies import (
     get_dish_subcategory_repository
 )
 from app.infrastructure.database.repositories import HistoryRepository
+from app.infrastructure.storage.cloudinary_storage import upload_image, delete_image, extract_public_id
 
 router = APIRouter(prefix="/api/v1/dishes", tags=["Dishes"])
 
-# Configuración de imágenes de platos
-project_root = Path(__file__).resolve().parents[4]
-static_dir = project_root / "static"
-dishes_upload_dir = static_dir / "uploads" / "dishes"
-dishes_upload_dir.mkdir(parents=True, exist_ok=True)
+# Configuración de imágenes de platos (subida a Cloudinary - funciona en contenedores de sólo lectura)
 ALLOWED_DISH_TYPES = {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"}
 MAX_DISH_SIZE = 3 * 1024 * 1024
 
 def _dish_image_url(image_path: str | None) -> str | None:
     if not image_path:
         return None
+    if image_path.startswith("http"):
+        return image_path
     if image_path.startswith("/"):
         return image_path
     return f"/{image_path.lstrip('/')}"
@@ -128,25 +125,19 @@ async def upload_dish_image(
         raise HTTPException(status_code=400, detail="Imagen demasiado grande. Máximo 3MB.")
     if len(content) == 0:
         raise HTTPException(status_code=400, detail="Archivo vacío.")
-    ext = Path(file.filename or "").suffix.lower()
-    if ext not in [".png", ".jpg", ".jpeg", ".webp", ".gif"]:
-        mapping = {"image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
-        ext = mapping.get(file.content_type, ".png")
-    filename = f"dish_{dish_id}_{uuid.uuid4().hex}{ext}"
-    dest = dishes_upload_dir / filename
-    with open(dest, "wb") as f:
-        f.write(content)
-    # Borrar imagen anterior si existe
+    # Subir a Cloudinary (funciona en contenedores de sólo lectura)
+    image_url = upload_image(content, folder="afenix/dishes")
+    # Borrar imagen anterior si existe en Cloudinary
     old_path = getattr(dish, 'image_path', None)
     if old_path:
-        try:
-            old_full = static_dir / Path(old_path.replace("/static/", "").lstrip("/"))
-            if old_full.exists() and old_full.resolve() != dest.resolve():
-                old_full.unlink(missing_ok=True)
-        except Exception:
-            pass
-    # Actualizar plato con nueva ruta
-    new_path = f"/static/uploads/dishes/{filename}"
+        old_public_id = extract_public_id(old_path)
+        if old_public_id:
+            try:
+                delete_image(old_public_id)
+            except Exception:
+                pass
+    # Actualizar plato con nueva URL de Cloudinary
+    new_path = image_url
     # Usar use case de actualización
     use_case = UpdateDishUseCase(dish_repository)
     updated = await use_case.execute(dish_id=dish_id, image_path=new_path, updated_by=current_user["user_id"])
@@ -166,29 +157,14 @@ async def delete_dish_image(
         raise HTTPException(status_code=404, detail="Plato no encontrado")
     old_path = getattr(dish, 'image_path', None)
     if old_path:
-        try:
-            old_full = static_dir / Path(old_path.replace("/static/", "").lstrip("/"))
-            if old_full.exists():
-                old_full.unlink(missing_ok=True)
-        except Exception:
-            pass
+        old_public_id = extract_public_id(old_path)
+        if old_public_id:
+            try:
+                delete_image(old_public_id)
+            except Exception:
+                pass
     use_case = UpdateDishUseCase(dish_repository)
-    updated = await use_case.execute(dish_id=dish_id, image_path="", updated_by=current_user["user_id"])
-    # Forzar a None si se pasó cadena vacía (el repo lo tratará como no None, pero queremos limpiar)
-    # Si el repo no limpia con cadena vacía, lo hacemos directo
-    if updated.image_path == "":
-        # Actualizar directo a None
-        from sqlalchemy import select
-        from app.infrastructure.database.models import DishModel
-        result = await dish_repository.session.execute(select(DishModel).where(DishModel.id == dish_id))
-        db_dish = result.scalars().first()
-        if db_dish:
-            db_dish.image_path = None
-            await dish_repository.session.commit()
-            await dish_repository.session.refresh(db_dish)
-            from app.infrastructure.database.repositories.base_repositories import DishRepository as _DR
-            # Recargar
-            updated = await dish_repository.get_by_id(dish_id)
+    updated = await use_case.execute(dish_id=dish_id, image_path=None, updated_by=current_user["user_id"])
     return ResponseSchema(success=True, message="Imagen eliminada", data=_to_dish_response(updated))
 
 
