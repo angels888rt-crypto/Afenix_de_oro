@@ -2,7 +2,9 @@
 from functools import lru_cache
 from typing import Optional
 
+from pydantic import Field
 from pydantic_settings import BaseSettings
+from sqlalchemy.engine import URL, make_url
 
 
 class Settings(BaseSettings):
@@ -20,6 +22,8 @@ class Settings(BaseSettings):
     db_name: str = "restaurant_db"
     db_user: str = "root"
     db_password: str = ""
+    database_url_override: Optional[str] = Field(default=None, validation_alias="DATABASE_URL")
+    db_ssl_ca: Optional[str] = None
     db_pool_size: int = 20
     db_max_overflow: int = 10
     
@@ -44,18 +48,28 @@ class Settings(BaseSettings):
     @property
     def database_url(self) -> str:
         """Generate database URL."""
-        return (
-            f"mysql+pymysql://{self.db_user}:{self.db_password}"
-            f"@{self.db_host}:{self.db_port}/{self.db_name}"
-        )
+        return self._database_url("mysql+pymysql")
     
     @property
     def database_url_async(self) -> str:
         """Generate async database URL."""
-        return (
-            f"mysql+aiomysql://{self.db_user}:{self.db_password}"
-            f"@{self.db_host}:{self.db_port}/{self.db_name}"
-        )
+        return self._database_url("mysql+aiomysql")
+
+    def _database_url(self, drivername: str) -> str:
+        if self.database_url_override and self.database_url_override.strip():
+            url = make_url(self.database_url_override.strip())
+            if url.drivername not in ("mysql", "mysql+pymysql", "mysql+aiomysql"):
+                raise ValueError("DATABASE_URL must use a MySQL connection scheme.")
+            return url.set(drivername=drivername).render_as_string(hide_password=False)
+
+        return URL.create(
+            drivername=drivername,
+            username=self.db_user,
+            password=self.db_password,
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+        ).render_as_string(hide_password=False)
 
 
 @lru_cache()
