@@ -46,6 +46,21 @@ Built with:
 The API will be available at http://localhost:8000
 API documentation available at http://localhost:8000/api/docs
 
+## Hosted Database Configuration
+
+Set the database variables in the hosting provider's environment settings; a local
+`.env` file is not automatically deployed. You can set either `DATABASE_URL`
+(MySQL URL; supported schemes include `mysql://` and `mysql+pymysql://`) or the
+individual `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` values.
+`DATABASE_URL` takes precedence. Use the database provider's actual host and port,
+not the web service's port. For providers that require TLS, set `DB_SSL_CA` to
+the path of the provider's CA certificate (for example, `ca.pem`).
+
+If logs report `Can't connect to MySQL server` (error 2003), verify the database
+is running, the configured host and port are correct, and the hosting provider
+allows inbound connections from the web service. This is a network/connectivity
+failure, not a bad-password error.
+
 ## Architecture
 
 ```

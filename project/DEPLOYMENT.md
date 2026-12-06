@@ -465,6 +465,14 @@ sudo systemctl restart restaurant.service
 sudo tail -f /var/log/syslog
 ```
 
+Si los logs muestran `Can't connect to MySQL server` (error 2003), verifica
+en el panel del proveedor que `DB_HOST` y `DB_PORT` correspondan al endpoint
+MySQL (no al puerto HTTP del servicio), que la base de datos esté activa y que
+las reglas de red permitan conexiones desde la aplicación. En hosting, configura
+esas variables directamente en el servicio web o usa `DATABASE_URL`; el archivo
+`.env` local no se sube automáticamente. Si el proveedor exige TLS, configura
+`DB_SSL_CA` con la ruta del certificado CA.
+
 ### Nginx no proxying correctamente
 ```bash
 # Verificar configuración
