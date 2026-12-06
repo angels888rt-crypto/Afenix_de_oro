@@ -33,8 +33,11 @@ def _to_response(model: ReceiptConfigModel) -> ReceiptConfigResponse:
     if model.logo_data:
         logo_url = LOGO_URL
     elif model.logo_path:
+        # Si es una URL absoluta de Cloudinary, usarla tal cual
+        if model.logo_path.startswith("http://") or model.logo_path.startswith("https://"):
+            logo_url = model.logo_path
         # Fallback: ruta de archivo legacy (solo funciona si el disco es escribible).
-        if model.logo_path.startswith("/"):
+        elif model.logo_path.startswith("/"):
             logo_url = model.logo_path
         else:
             logo_url = f"/{model.logo_path.lstrip('/')}"
