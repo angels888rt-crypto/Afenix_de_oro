@@ -118,20 +118,13 @@ async def upload_logo(
 
     content = await file.read()
     if len(content) > MAX_SIZE:
-        raise HTTPException(status_code=400, detail="Imagen demasiado grande. Máximo 2MB.")
+        raise HTTPException(status_code=400, detail="Imagen demasiado grande. Máximo 5MB.")
     if len(content) == 0:
         raise HTTPException(status_code=400, detail="Archivo vacío.")
 
     cfg = await _get_or_create(session)
     # Guardar logo anterior para eliminarlo de Cloudinary después
     old_logo_path = cfg.logo_path
-
-    # Leer archivo una sola vez
-    content = await file.read()
-    if len(content) > MAX_SIZE:
-        raise HTTPException(status_code=400, detail="Imagen demasiado grande. Máximo 5MB.")
-    if len(content) == 0:
-        raise HTTPException(status_code=400, detail="Archivo vacío.")
 
     # Limpiar datos binarios legacy (ya no se usan)
     cfg.logo_data = None
