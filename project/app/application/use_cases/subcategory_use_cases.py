@@ -127,18 +127,16 @@ class UpdateSubcategoryUseCase:
 class DeleteSubcategoryUseCase:
     """Use case for deleting a subcategory."""
 
-    def __init__(self, subcategory_repository: SubcategoryRepository):
+    def __init__(self, subcategory_repository: SubcategoryRepository, dish_sub_repository: DishSubcategoryRepository):
         self.subcategory_repository = subcategory_repository
+        self.dish_sub_repository = dish_sub_repository
 
     async def execute(self, subcategory_id: int) -> bool:
         subcat = await self.subcategory_repository.get_by_id(subcategory_id)
         if not subcat:
             raise ValidationException("Subcategoría no encontrada")
-        count = await self.subcategory_repository.count_dishes(subcat.id)
-        if count > 0:
-            raise ValidationException(
-                f"No se puede eliminar la subcategoría '{subcat.name}' porque tiene {count} plato(s) asociado(s)."
-            )
+        # Desvincular todos los platos de esta subcategoría (no elimina los platos)
+        await self.dish_sub_repository.unlink_all_dishes_from_subcategory(subcat.id)
         return await self.subcategory_repository.delete(subcategory_id)
 
 

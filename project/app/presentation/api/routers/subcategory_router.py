@@ -124,11 +124,12 @@ async def delete_subcategory(
     subcategory_id: int,
     current_user: dict = Depends(get_current_user),
     subcategory_repo: SubcategoryRepository = Depends(get_subcategory_repository),
+    dish_sub_repo: DishSubcategoryRepository = Depends(get_dish_subcategory_repository),
     history_repo: HistoryRepository = Depends(get_history_repository),
 ):
     """Delete subcategory (admin only)."""
     current_user = await require_role("ADMIN")(current_user)
-    use_case = DeleteSubcategoryUseCase(subcategory_repo)
+    use_case = DeleteSubcategoryUseCase(subcategory_repo, dish_sub_repo)
     await use_case.execute(subcategory_id)
     await _log_history(history_repo, "SUBCATEGORÍAS", "ELIMINADO", "SUBCATEGORÍA",
                        subcategory_id, None, f"Subcategoría ID {subcategory_id} eliminada",

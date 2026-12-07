@@ -860,6 +860,16 @@ class DishSubcategoryRepository:
         await self.session.commit()
         return True
 
+    async def unlink_all_dishes_from_subcategory(self, subcategory_id: int) -> int:
+        """Unlink all dishes from a subcategory (does not delete dishes)."""
+        from sqlalchemy import delete as sa_delete
+        stmt = sa_delete(DishSubcategoryModel).where(
+            DishSubcategoryModel.subcategory_id == subcategory_id
+        )
+        result = await self.session.execute(stmt)
+        await self.session.commit()
+        return result.rowcount or 0
+
     async def get_subcategories_for_dish(self, dish_id: int) -> list[Subcategory]:
         """Get all subcategories for a dish."""
         result = await self.session.execute(
