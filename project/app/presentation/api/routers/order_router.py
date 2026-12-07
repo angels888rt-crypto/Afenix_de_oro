@@ -53,7 +53,7 @@ async def _to_response(order, user_repository: Optional[UserRepository] = None, 
             try:
                 sel_models = await selection_repo.get_selections_for_order_item(item.id)
                 subcategory_selections = [
-                    {"subcategory_name": s.subcategory_name, "option_name": s.option_name}
+                    {"subcategory_name": s.get("subcategory_name", ""), "option_name": s.get("option_name", "")}
                     for s in sel_models
                 ] or None
             except Exception:

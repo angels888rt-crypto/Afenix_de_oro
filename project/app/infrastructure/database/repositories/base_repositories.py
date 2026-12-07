@@ -928,14 +928,35 @@ class OrderItemSubcategorySelectionRepository:
         await self.session.refresh(selection)
         return selection
 
-    async def get_selections_for_order_item(self, order_item_id: int) -> list[OrderItemSubcategorySelectionModel]:
-        """Get all selections for an order item."""
+    async def get_selections_for_order_item(self, order_item_id: int) -> list[dict]:
+        """Get all selections for an order item, with subcategory and option names."""
         result = await self.session.execute(
-            select(OrderItemSubcategorySelectionModel).where(
-                OrderItemSubcategorySelectionModel.order_item_id == order_item_id
+            select(
+                OrderItemSubcategorySelectionModel.subcategory_name,
+                OrderItemSubcategorySelectionModel.option_name,
+                SubcategoryModel.name.label("subcategory_name_db"),
+                SubcategoryOptionModel.name.label("option_name_db"),
             )
+            .join(
+                SubcategoryModel,
+                SubcategoryModel.id == OrderItemSubcategorySelectionModel.subcategory_id,
+                isouter=True,
+            )
+            .join(
+                SubcategoryOptionModel,
+                SubcategoryOptionModel.id == OrderItemSubcategorySelectionModel.option_id,
+                isouter=True,
+            )
+            .where(OrderItemSubcategorySelectionModel.order_item_id == order_item_id)
         )
-        return result.scalars().all()
+        rows = result.all()
+        return [
+            {
+                "subcategory_name": r.subcategory_name_db or r.subcategory_name or "",
+                "option_name": r.option_name_db or r.option_name or "",
+            }
+            for r in rows
+        ]
 
     async def delete_for_order_item(self, order_item_id: int) -> bool:
         """Delete all selections for an order item."""
